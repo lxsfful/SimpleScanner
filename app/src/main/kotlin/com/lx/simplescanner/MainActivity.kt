@@ -48,9 +48,6 @@ private fun AppNavGraph() {
         composable(Route.Home.path) {
             HomeScreen(
                 onStartCapture = { navController.navigate(Route.Capture.path) },
-                onStartEditFromPath = { path ->
-                    navController.navigate(Route.Edit.path)
-                },
                 onStartEditFromUri = { uri ->
                     navController.navigate(Route.Edit.path)
                 }

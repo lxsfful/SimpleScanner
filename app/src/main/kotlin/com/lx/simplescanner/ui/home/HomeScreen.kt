@@ -69,7 +69,6 @@ import java.util.Date
 @Composable
 fun HomeScreen(
     onStartCapture: () -> Unit,
-    onStartEditFromPath: (String) -> Unit,
     onStartEditFromUri: (String) -> Unit,
     viewModel: HomeViewModel = viewModel()
 ) {

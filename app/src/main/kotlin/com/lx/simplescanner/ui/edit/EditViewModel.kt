@@ -114,16 +114,9 @@ class EditViewModel : ViewModel() {
         viewModelScope.launch {
             _state.update { it.copy(phase = Phase.SAVING, errorMessage = null) }
             try {
-                val bitmaps = withContext(Dispatchers.IO) {
-                    list.map { page ->
-                        val path = page.displayPath
-                        android.graphics.BitmapFactory.decodeFile(path)
-                            ?: error("Failed to decode: $path")
-                    }
-                }
+                val files = list.map { page -> File(page.displayPath) }
                 val outFile = FileManager.newPdfFile()
-                withContext(Dispatchers.IO) { PdfBuilder.build(bitmaps, outFile) }
-                bitmaps.forEach { if (!it.isRecycled) it.recycle() }
+                withContext(Dispatchers.IO) { PdfBuilder.build(files, outFile) }
                 _state.update {
                     it.copy(phase = Phase.SAVED, savedPdf = outFile)
                 }

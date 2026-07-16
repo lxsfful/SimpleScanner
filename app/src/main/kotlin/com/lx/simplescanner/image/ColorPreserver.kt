@@ -23,10 +23,16 @@ import org.opencv.imgproc.Imgproc
  */
 object ColorPreserver {
 
-    /** 默认：S >= 60 且 V ∈ [50, 240] */
+    /**
+     * 默认：S >= 60 且 V ∈ [50, 255]。
+     *
+     * 注意：V 上界取 255 而非更低值。饱和度检查（S >= 60）已能排除
+     * 近白色纸张（S=0），因此无需再用低 V 上界去"防过曝"——否则会把
+     * V=255 的鲜红色印章、蓝色签名等有意义颜色一并丢弃。
+     */
     const val DEFAULT_S_MIN = 60.0
     const val DEFAULT_V_MIN = 50.0
-    const val DEFAULT_V_MAX = 240.0
+    const val DEFAULT_V_MAX = 255.0
 
     /**
      * @param original 拉正后的原图（CV_8UC4）

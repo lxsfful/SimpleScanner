@@ -1,6 +1,8 @@
 package com.lx.simplescanner.camera
 
 import android.content.Context
+import android.view.Display
+import android.view.Surface
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -45,9 +47,13 @@ class CameraController(private val context: Context) {
         val preview = Preview.Builder().build().apply {
             setSurfaceProvider(previewView.surfaceProvider)
         }
+        // 按当前屏幕旋转设置拍照目标旋转，避免保存的 JPEG 方向错误。
+        // 注意：setTargetRotation 接收的是 Surface.ROTATION_* 常量（0/1/2/3），
+        // 而不是角度值（0/90/180/270）。
         val capture = ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
             .setJpegQuality(90)
+            .setTargetRotation(resolveTargetRotation(previewView.display?.rotation))
             .build()
 
         provider.bindToLifecycle(
@@ -65,6 +71,8 @@ class CameraController(private val context: Context) {
      */
     suspend fun takePhoto(): File {
         val capture = imageCapture ?: error("CameraController not bound")
+        // 拍照前用当前屏幕旋转刷新目标旋转，处理 bind 之后发生的屏幕旋转。
+        capture.targetRotation = resolveTargetRotation(previewView.display?.rotation)
         val file = FileManager.newCaptureFile()
         val output = ImageCapture.OutputFileOptions.Builder(file).build()
 
@@ -96,4 +104,21 @@ class CameraController(private val context: Context) {
                 }
             }, mainExecutor)
         }
+}
+
+/**
+ * 从 [Display.rotation]（即 [Surface.ROTATION_0]..[Surface.ROTATION_270] 之一）
+ * 解析 ImageCapture 需要的目标旋转常量。
+ *
+ * 该值必须是 [Surface.ROTATION_*] 常量，而非角度（0/90/180/270）。
+ * 非法值或 null 统一回退到 [Surface.ROTATION_0]。
+ */
+internal fun resolveTargetRotation(rawRotation: Int?): Int {
+    return when (rawRotation) {
+        Surface.ROTATION_0,
+        Surface.ROTATION_90,
+        Surface.ROTATION_180,
+        Surface.ROTATION_270 -> rawRotation
+        else -> Surface.ROTATION_0
+    }
 }

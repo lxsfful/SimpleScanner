@@ -1,7 +1,11 @@
 package com.lx.simplescanner.storage
 
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import com.lx.simplescanner.image.ImagePipeline
+import com.lx.simplescanner.util.Toast
+import com.lx.simplescanner.util.decodeBitmapFromFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -96,6 +100,7 @@ object ScanRepository {
                     message = "开始"
                 )
 
+                var fallbackCount = 0
                 targets.forEachIndexed { idx, page ->
                     _progress.value = _progress.value.copy(
                         current = idx,
@@ -103,14 +108,16 @@ object ScanRepository {
                     )
                     try {
                         val src = withContext(Dispatchers.IO) {
-                            android.graphics.BitmapFactory.decodeFile(page.originalPath)
+                            decodeBitmapFromFile(page.originalPath)
                         } ?: return@forEachIndexed
 
-                        val out = pipeline.process(src, ImagePipeline.Mode.ENHANCED) { p, label ->
+                        val result = pipeline.process(src, ImagePipeline.Mode.ENHANCED) { p, label ->
                             _progress.value = _progress.value.copy(
                                 message = "处理第 ${idx + 1}/${targets.size} 张 · $label"
                             )
                         }
+                        if (!result.edgeDetected) fallbackCount++
+                        val out = result.bitmap
                         val outFile = File(FileManager.cacheDir(), "enh_${page.id}.png")
                         withContext(Dispatchers.IO) {
                             outFile.outputStream().use { os ->
@@ -134,8 +141,22 @@ object ScanRepository {
                     }
                 }
 
+                if (fallbackCount > 0) {
+                    showEdgeFallbackToast(fallbackCount)
+                }
+
                 _progress.value = ProgressState(active = false, message = "完成")
             }
+        }
+    }
+
+    /**
+     * 部分页未检测到清晰边缘（已兜底保留原图）时，在主线程弹 Toast 提示用户。
+     * 必须在主 Looper 上执行，避免后台线程弹 Toast 崩溃。
+     */
+    private fun showEdgeFallbackToast(count: Int) {
+        Handler(Looper.getMainLooper()).post {
+            Toast.short(msg = "有 $count 张未检测到清晰边缘，已按整图处理")
         }
     }
 
@@ -151,11 +172,13 @@ object ScanRepository {
         if (page.enhancedPath != null) return true
 
         val src = withContext(Dispatchers.IO) {
-            android.graphics.BitmapFactory.decodeFile(page.originalPath)
+            decodeBitmapFromFile(page.originalPath)
         } ?: return false
 
         return try {
-            val out = pipeline.process(src, ImagePipeline.Mode.ENHANCED)
+            val result = pipeline.process(src, ImagePipeline.Mode.ENHANCED)
+            if (!result.edgeDetected) showEdgeFallbackToast(1)
+            val out = result.bitmap
             val outFile = File(FileManager.cacheDir(), "enh_${page.id}.png")
             withContext(Dispatchers.IO) {
                 outFile.outputStream().use { os ->

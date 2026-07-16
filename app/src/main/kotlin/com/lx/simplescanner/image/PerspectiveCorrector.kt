@@ -7,7 +7,6 @@ import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -24,10 +23,10 @@ object PerspectiveCorrector {
      */
     fun correct(src: Mat, quad: DocumentDetector.Quad): Mat {
         // 计算输出尺寸
-        val (widthTop, _) = distance(quad.tl, quad.tr)
-        val (widthBottom, _) = distance(quad.bl, quad.br)
-        val (heightLeft, _) = distance(quad.tl, quad.bl)
-        val (heightRight, _) = distance(quad.tr, quad.br)
+        val widthTop = distance(quad.tl, quad.tr)
+        val widthBottom = distance(quad.bl, quad.br)
+        val heightLeft = distance(quad.tl, quad.bl)
+        val heightRight = distance(quad.tr, quad.br)
         val outW = max(widthTop, widthBottom).toInt().coerceAtLeast(1)
         val outH = max(heightLeft, heightRight).toInt().coerceAtLeast(1)
 
@@ -42,23 +41,26 @@ object PerspectiveCorrector {
         val transform = Imgproc.getPerspectiveTransform(srcQuad, dstQuad)
 
         val dst = Mat()
-        Imgproc.warpPerspective(
-            src,
-            dst,
-            transform,
-            Size(outW.toDouble(), outH.toDouble())
-        )
-
-        transform.release()
-        srcQuad.release()
-        dstQuad.release()
+        try {
+            Imgproc.warpPerspective(
+                src,
+                dst,
+                transform,
+                Size(outW.toDouble(), outH.toDouble())
+            )
+        } finally {
+            // 即使 warpPerspective 抛异常也要释放内部矩阵，避免 native 内存泄漏
+            transform.release()
+            srcQuad.release()
+            dstQuad.release()
+        }
         return dst
     }
 
-    /** 两点欧氏距离，附带返回值 */
-    private fun distance(a: Point, b: Point): Pair<Double, Double> {
+    /** 两点欧氏距离 */
+    private fun distance(a: Point, b: Point): Double {
         val dx = a.x - b.x
         val dy = a.y - b.y
-        return sqrt(dx * dx + dy * dy) to abs(dx * dy)
+        return sqrt(dx * dx + dy * dy)
     }
 }
